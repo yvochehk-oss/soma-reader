@@ -72,6 +72,14 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setLanguage(language === 'en' ? 'sw' : 'en')}
+            aria-label={language === 'sw' ? 'Switch to English' : 'Badilisha kwenda Kiswahili'}
+            className="h-9 px-3 rounded-full bg-[#a43d17] text-white text-[13px] font-extrabold flex items-center gap-1"
+          >
+            <Globe className="w-4 h-4" />
+            {language === 'en' ? 'SW' : 'EN'}
+          </button>
           {onOpenImportModal && (
             <button
               onClick={onOpenImportModal}

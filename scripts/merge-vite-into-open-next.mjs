@@ -1,12 +1,13 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { assertCloudflareStaticAssetLimits } from "./lib/cloudflare-static-asset-limits.mjs";
+import { getSupabasePublicConfig } from "./lib/soma-public-config.mjs";
 
 const source = resolve("dist");
 const target = resolve(".open-next/assets");
 const workerPath = resolve(".open-next/worker.js");
 const securityHeaders = `/*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://pagead2.googlesyndication.com https://*.googlesyndication.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-src https://*.googlesyndication.com https://googleads.g.doubleclick.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.adtrafficquality.google https://googleads.g.doubleclick.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co https://cloudflareinsights.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.adtrafficquality.google https://googleads.g.doubleclick.net; frame-src https://*.googlesyndication.com https://googleads.g.doubleclick.net https://*.adtrafficquality.google https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
@@ -37,6 +38,23 @@ const securityHeaders = `/*
 /catalog/*
   Cache-Control: public, max-age=300, must-revalidate
 `;
+
+const { url: expectedSupabaseUrl } = await getSupabasePublicConfig();
+const assetDir = resolve(source, "assets");
+const jsBundles = (await readdir(assetDir)).filter((name) => name.endsWith(".js"));
+let supabaseBakedIntoBundle = false;
+for (const bundleName of jsBundles) {
+  const bundleText = await readFile(resolve(assetDir, bundleName), "utf8");
+  if (bundleText.includes(expectedSupabaseUrl)) {
+    supabaseBakedIntoBundle = true;
+    break;
+  }
+}
+if (!supabaseBakedIntoBundle) {
+  throw new Error(
+    `Refusing to merge Vite bundle: ${expectedSupabaseUrl} was not found in dist/assets/*.js. Ensure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured before building.`,
+  );
+}
 
 await mkdir(target, { recursive: true });
 // Vite's public tree is generated from the currently published database rows.

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ADSENSE_PUBLISHER_ID } from '../../app/lib/adsense';
 
 const ADSENSE_CONSENT_KEY = 'soma-ads-consent';
@@ -30,14 +30,17 @@ export const GoogleAdBanner: React.FC<GoogleAdBannerProps> = ({
   className = '',
 }) => {
   const publisherId = import.meta.env.VITE_GOOGLE_ADSENSE_PUB_ID || ADSENSE_PUBLISHER_ID;
+  const pushedRef = useRef(false);
 
   useEffect(() => {
     const pushAd = () => {
-      if (!publisherId || !hasAdsConsent()) return;
+      if (!publisherId || !hasAdsConsent() || pushedRef.current) return;
+      pushedRef.current = true;
       try {
         // @ts-ignore
         (window.adsbygoogle = window.adsbygoogle || []).push({});
       } catch (e) {
+        pushedRef.current = false;
         console.warn('Google AdSense push error:', e);
       }
     };
@@ -55,7 +58,7 @@ export const GoogleAdBanner: React.FC<GoogleAdBannerProps> = ({
         {...(layout ? { 'data-ad-layout': layout } : {})}
         data-ad-format={format}
         data-ad-client={publisherId}
-        data-full-width-responsive="true"
+        {...(layout === 'in-article' ? {} : { 'data-full-width-responsive': 'true' })}
       />
     </div>
   );

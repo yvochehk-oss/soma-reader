@@ -5,5 +5,5 @@ export const CONTENT_LANGUAGE_COOKIE = "soma-ui-language";
 
 export async function getContentLocale(): Promise<UiLocale> {
   const value = (await cookies()).get(CONTENT_LANGUAGE_COOKIE)?.value;
-  return value === "sw" ? "sw" : "en";
+  return value === "en" ? "en" : "sw";
 }

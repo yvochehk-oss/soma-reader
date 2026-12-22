@@ -452,7 +452,7 @@
   }
 
   function ensureAdsScript() {
-    if (global.document.querySelector("script[data-soma-adsense]")) return;
+    if (global.document.querySelector('script[data-soma-adsense], script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]')) return;
     const script = global.document.createElement("script");
     script.async = true;
     script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${PUBLISHER_ID}&autoAds=true`;

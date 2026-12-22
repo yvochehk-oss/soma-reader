@@ -14,10 +14,10 @@ function translate(locale: UiLocale, key: string, values?: Record<string, string
 }
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<UiLocale>("en");
+  const [locale, setLocaleState] = useState<UiLocale>("sw");
   useEffect(() => {
     const saved = localStorage.getItem("soma-ui-language") as UiLocale | null;
-    const initial = saved === "sw" || (!saved && navigator.language.toLowerCase().startsWith("sw")) ? "sw" : "en";
+    const initial = saved === "en" ? "en" : "sw";
     const timer = window.setTimeout(() => setLocaleState(initial), 0);
     return () => window.clearTimeout(timer);
   }, []);

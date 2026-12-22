@@ -40,11 +40,15 @@ export const BookDetailModal: React.FC<BookDetailModalProps> = ({
     }
 
     setIsOffline(false);
-    getOfflineBookStatus(book.id).then((status) => {
-      if (isActive) {
-        setIsOffline(status.isOfflineAvailable && status.downloadedCount >= book.chapters.length);
-      }
-    });
+    getOfflineBookStatus(book.id)
+      .then((status) => {
+        if (isActive) {
+          setIsOffline(status.isOfflineAvailable && status.downloadedCount >= book.chapters.length);
+        }
+      })
+      .catch(() => {
+        if (isActive) setIsOffline(false);
+      });
 
     return () => {
       isActive = false;

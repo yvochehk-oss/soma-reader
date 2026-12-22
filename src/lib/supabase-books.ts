@@ -1,8 +1,8 @@
 import type { Book, Chapter, Language } from '../types';
 import { classicFirstPublication } from '../data/classic-publication';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const FALLBACK_COVER = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?q=80&w=800&auto=format&fit=crop';
 
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
@@ -183,24 +183,79 @@ export function selectLocalizedBooks(books: Book[], language: Language): Book[] 
     .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER));
 }
 
+type ApiChapterItem = {
+  id?: string;
+  number: number;
+  title: string;
+  content: string;
+};
+
+async function fetchBookChaptersFromSameOriginApi(book: Book): Promise<Chapter[]> {
+  if (!book.id) throw new Error(`Missing book slug for ${book.title}.`);
+  const pageSize = 20;
+  const maxPages = 200;
+  const collected: Chapter[] = [];
+  let from = 1;
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const response = await fetch(`/api/books/${encodeURIComponent(book.id)}/chapters?from=${from}&limit=${pageSize}`);
+    if (!response.ok) throw new Error(`Chapter API request failed (${response.status}).`);
+    const payload = await response.json() as { chapters?: ApiChapterItem[] };
+    const batch = Array.isArray(payload.chapters) ? payload.chapters : [];
+    if (batch.length === 0) break;
+
+    for (const item of batch) {
+      collected.push({
+        id: item.id || `${book.id}-${item.number}`,
+        number: item.number,
+        title: item.title,
+        content: item.content,
+        wordCount: item.content.trim().split(/\s+/).filter(Boolean).length,
+        releaseDate: '',
+      });
+    }
+
+    if (batch.length < pageSize) break;
+    const lastNumber = batch[batch.length - 1].number;
+    if (!Number.isInteger(lastNumber) || lastNumber < from) break;
+    from = lastNumber + 1;
+  }
+
+  return collected;
+}
+
 export async function fetchBookChaptersFromSupabase(book: Book): Promise<Chapter[]> {
-  if (!canCallSupabase()) throw new Error(`Supabase is not configured; cannot load chapters for ${book.title}.`);
-  if (!book.databaseId) throw new Error(`Missing database ID for ${book.title}.`);
-  const now = new Date().toISOString();
-  const query = new URLSearchParams({
-    select: 'id,chapter_number,title,content,word_count,published_at',
-    book_id: `eq.${book.databaseId}`,
-    status: 'eq.published',
-    or: `(published_at.is.null,published_at.lte.${now})`,
-    order: 'chapter_number.asc',
-  });
-  const rows = await readJson<ChapterRow[]>(`${SUPABASE_URL}/rest/v1/chapters?${query}`);
-  return rows.map((row) => ({
-    id: row.id,
-    number: row.chapter_number,
-    title: row.title,
-    content: row.content,
-    wordCount: row.word_count || row.content.trim().split(/\s+/).filter(Boolean).length,
-    releaseDate: row.published_at?.slice(0, 10) || '',
-  }));
+  if (canCallSupabase() && book.databaseId) {
+    try {
+      const now = new Date().toISOString();
+      const query = new URLSearchParams({
+        select: 'id,chapter_number,title,content,word_count,published_at',
+        book_id: `eq.${book.databaseId}`,
+        status: 'eq.published',
+        or: `(published_at.is.null,published_at.lte.${now})`,
+        order: 'chapter_number.asc',
+      });
+      const rows = await readJson<ChapterRow[]>(`${SUPABASE_URL}/rest/v1/chapters?${query}`);
+      return rows.map((row) => ({
+        id: row.id,
+        number: row.chapter_number,
+        title: row.title,
+        content: row.content,
+        wordCount: row.word_count || row.content.trim().split(/\s+/).filter(Boolean).length,
+        releaseDate: row.published_at?.slice(0, 10) || '',
+      }));
+    } catch (supabaseError) {
+      // Fall back to the edge-cached same-origin chapter API if direct
+      // Supabase REST is unreachable or blocked in the reader's network.
+      try {
+        const fallbackChapters = await fetchBookChaptersFromSameOriginApi(book);
+        if (fallbackChapters.length > 0) return fallbackChapters;
+      } catch {
+        // Surface the original Supabase failure when fallback also fails.
+      }
+      throw supabaseError;
+    }
+  }
+
+  return fetchBookChaptersFromSameOriginApi(book);
 }

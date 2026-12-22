@@ -44,7 +44,6 @@ export function GoogleAdSenseUnit() {
         data-ad-format="fluid"
         data-ad-client={ADSENSE_PUBLISHER_ID}
         data-ad-slot={AD_SLOT_ID}
-        data-full-width-responsive="true"
       />
     </div>
   );

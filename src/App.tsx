@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Header } from './components/Header';
 import { MobileHeader } from './components/MobileHeader';
 import { QuickEntryGrid } from './components/QuickEntryGrid';
@@ -36,12 +36,31 @@ function readerLocation(book: Book, chapter: Chapter) {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveNavTab>('Home');
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguageState] = useState<Language>(() => {
+    try {
+      return localStorage.getItem('soma-ui-language') === 'en' ? 'en' : 'sw';
+    } catch {
+      return 'sw';
+    }
+  });
+  const setLanguage = useCallback((lang: Language) => {
+    setLanguageState(lang);
+    try {
+      localStorage.setItem('soma-ui-language', lang);
+      document.cookie = `soma-ui-language=${lang}; path=/; max-age=31536000; samesite=lax`;
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [onlineBooks, setOnlineBooks] = useState<Book[]>([]);
   const [booksLoading, setBooksLoading] = useState(true);
   const [booksError, setBooksError] = useState<string | null>(null);
+  const [bookOpenError, setBookOpenError] = useState<{ message: string; bookSlug?: string } | null>(null);
   const localizedOnlineBooks = useMemo(() => selectLocalizedBooks(onlineBooks, language), [onlineBooks, language]);
 
   // Modals & Drawers
@@ -223,16 +242,21 @@ export default function App() {
   }, [booksLoading]);
 
   const handleSelectBook = async (book: Book) => {
+    setBookOpenError(null);
     try {
       setSelectedBook(await hydrateBook(book));
     } catch (error) {
       console.error('Failed to load chapters:', error);
-      setBooksError(language === 'sw' ? 'Sura hazikuweza kupakiwa.' : 'The chapters could not be loaded.');
+      setBookOpenError({
+        message: language === 'sw' ? 'Sura hazikuweza kupakiwa. Tafadhali jaribu tena.' : 'The chapters could not be loaded. Please try again.',
+        bookSlug: book.id,
+      });
     }
   };
 
   const handleStartReading = async (book: Book, chapter?: Chapter) => {
     setSelectedBook(null);
+    setBookOpenError(null);
     try {
       const hydrated = await hydrateBook(book);
       const targetChapter = chapter ?? hydrated.chapters[0];
@@ -248,7 +272,10 @@ export default function App() {
       }
     } catch (error) {
       console.error('Failed to start reading:', error);
-      setBooksError(language === 'sw' ? 'Kitabu hiki hakina sura zinazopatikana.' : 'This book has no available chapters.');
+      setBookOpenError({
+        message: language === 'sw' ? 'Kitabu hiki hakina sura zinazopatikana kwa sasa.' : 'This book has no available chapters right now.',
+        bookSlug: book.id,
+      });
     }
   };
 
@@ -372,6 +399,28 @@ export default function App() {
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center" role="alert">
             <p className="text-sm font-semibold text-red-800">{booksError}</p>
             <button type="button" onClick={loadOnlineBooks} className="mt-3 rounded-full bg-[#a43d17] px-5 py-2 text-xs font-bold text-white">{language === 'sw' ? 'Jaribu tena' : 'Try again'}</button>
+          </div>
+        )}
+        {bookOpenError && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm text-red-800" role="alert">
+            <span className="font-semibold">{bookOpenError.message}</span>
+            <div className="flex items-center gap-2">
+              {bookOpenError.bookSlug && (
+                <a
+                  href={`/books/${encodeURIComponent(bookOpenError.bookSlug)}/`}
+                  className="rounded-full bg-[#a43d17] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#8a3111]"
+                >
+                  {language === 'sw' ? 'Fungua ukurasa wa kitabu' : 'Open book page'}
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setBookOpenError(null)}
+                className="rounded-full border border-red-300 bg-white px-3.5 py-1.5 text-xs font-bold text-red-800 hover:bg-red-100"
+              >
+                {language === 'sw' ? 'Funga' : 'Dismiss'}
+              </button>
+            </div>
           </div>
         )}
         {!booksLoading && !booksError && visibleBooks.length === 0 && activeTab !== 'Classics' && <div className="py-16 text-center text-sm font-semibold text-[#6E7E7A]" role="status">{language === 'sw' ? 'Hakuna vitabu vilivyochapishwa bado.' : 'No published books are available yet.'}</div>}

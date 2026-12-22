@@ -5,7 +5,7 @@ const CONSENT_KEY = 'soma-ads-consent';
 const CONSENT_EVENT = 'soma-ads-consent-changed';
 
 function loadAdsenseScript() {
-  if (document.querySelector('script[data-soma-adsense]')) return;
+  if (document.querySelector('script[data-soma-adsense], script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]')) return;
   const script = document.createElement('script');
   script.async = true;
   script.src = ADSENSE_AUTO_ADS_SCRIPT_URL;
